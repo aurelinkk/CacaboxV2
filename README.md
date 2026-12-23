@@ -72,11 +72,12 @@ L'overlay évite la barre des tâches (Windows) et la barre de menu / le Dock (M
 
 **Pour envoyer un mème**, mets au choix un texte, un média, ou les deux :
 - un **lien YouTube, TikTok, Instagram ou X** (voir le tableau ci-dessous) ;
-- un **lien direct** en `https` qui finit par `.gif`, `.png`, `.jpg`, `.webp`, `.mp4` ou `.webm`. Un lien de page comme `giphy.com/gifs/...` ne marche pas : il faut l'adresse du fichier (clic droit sur l'image → *Copier l'adresse de l'image*) ;
-- un **📎 fichier** de ton disque (6 Mo max) ;
+- un **lien direct** en `https` qui finit par `.gif`, `.png`, `.jpg`, `.webp`, `.mp4` ou `.webm`. Un lien de page (`tenor.com/view/...` par exemple) ne marche pas : il faut l'adresse du fichier (clic droit sur l'image → *Copier l'adresse de l'image*) ;
+- un **lien Giphy** (`giphy.com/gifs/...`) ;
+- un **📎 fichier** de ton disque (6 Mo max), ou une image collée avec `Ctrl/Cmd + V` ;
 - ou **juste du texte** : il s'affiche en gros au milieu de l'écran.
 
-Règle la durée (de 0,1 à 30 s), puis **Envoyer 🚀**. Le mème s'affiche chez tout le monde dans le salon, toi compris. Une vidéo qui finit avant la durée libère l'écran plus tôt.
+Règle la durée (de 0,1 à 30 s), puis **Envoyer 🚀** (ou `Entrée`). Le statut en haut du panneau confirme l'envoi ou donne la raison du refus. Le mème s'affiche chez tout le monde dans le salon, toi compris. Une vidéo qui finit avant la durée libère l'écran plus tôt.
 
 | Lien | Ce qui s'affiche |
 |---|---|
@@ -247,13 +248,13 @@ Le serveur ne stocke rien : il relaie les messages aux membres du salon et garde
 ## 8. Problèmes fréquents
 
 **« Déconnecté, nouvelle tentative… »**
-Le serveur dort ou l'adresse est fausse. Vérifie qu'elle commence par `wss://` et pas `https://`, ouvre `https://cacabox-server.onrender.com` dans ton navigateur pour le réveiller, et patiente une minute.
+Le serveur dort ou l'adresse est fausse. Vérifie l'adresse (`https://` est remplacé par `wss://` tout seul), ouvre `https://cacabox-server.onrender.com` dans ton navigateur pour le réveiller, et patiente une minute.
 
 **Je suis connecté mais je ne vois pas mes potes**
 Vérifiez que vous avez tous écrit le salon exactement pareil, majuscules comprises. Dans les logs Render, le nom entre crochets doit être identique pour tout le monde.
 
 **Rien ne s'affiche quand j'envoie**
-Regarde les logs Render : une ligne `x` donne la raison. Souvent le lien n'est pas un lien *direct* : teste-le dans ton navigateur, tu dois voir l'image seule, pas une page web. Vérifie aussi que le mode muet est désactivé.
+Regarde le statut en haut du panneau (ou les logs Render, ligne `x`) : il donne la raison. Souvent le lien n'est pas un lien *direct* : teste-le dans ton navigateur, tu dois voir l'image seule, pas une page web. Vérifie aussi que le mode muet est désactivé.
 
 **Le build échoue dans Actions / pas de release**
 Le tag doit commencer par `v` ou un chiffre (`v0.7.0`, `1.0`) et pointer sur le dernier commit. Ouvre le run en échec dans l'onglet Actions pour voir l'erreur.

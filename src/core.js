@@ -64,6 +64,33 @@
   }, 3000);
 
   /* ---------- connexion au serveur relais ---------- */
+  // « https://… » collé depuis Render, barre à la fin, wss:// oublié : on corrige tout seul
+  const cleanServer = (s) => {
+    s = String(s || '').trim().replace(/\/+$/, '').replace(/^http(s?):\/\//i, 'ws$1://');
+    return s && !/^wss?:\/\//i.test(s) ? 'wss://' + s : s;
+  };
+  cfg.server = cleanServer(cfg.server); save();
+
+  // après une mise en veille, la connexion peut être morte sans que le système le dise :
+  // on envoie un ping toutes les 25 s, et sans aucune réponse on se reconnecte
+  let alive = true;
+  setInterval(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN || !ws.__ready) return;
+    if (!alive) return drop(ws);
+    alive = false;
+    ws.send('{"type":"ping"}');
+  }, 25000);
+  // coupe sans attendre la réponse de l'autre côté (qui peut mettre longtemps si le réseau est mort)
+  function drop(s, reason) {
+    if (s.__manual) return;
+    s.__manual = true;
+    try { s.close(); } catch {}
+    presence = []; pushState();
+    status(reason ? `Refusé : ${reason}, nouvelle tentative…` : 'Déconnecté, nouvelle tentative…');
+    clearTimeout(timer);
+    timer = setTimeout(connect, 3000);
+  }
+
   function connect() {
     clearTimeout(timer);
     if (ws) { ws.__manual = true; try { ws.close(); } catch {} }
@@ -73,26 +100,24 @@
     status('Connexion…');
     let s;
     try { s = new WebSocket(url); } catch { status('URL serveur invalide'); return; }
-    ws = s;
+    ws = s; alive = true;
     s.onopen = () => {
       status('Connecté ✔', true);
       s.send(JSON.stringify({ type: 'hello', name: cfg.name || 'anonyme', avatar: cfg.avatar || '' }));
     };
     s.onmessage = (e) => {
+      if (s !== ws) return;
+      alive = true;
       let m; try { m = JSON.parse(e.data); } catch { return; }
-      if (m.type === 'blague') { if (!cfg.muted) fire('blague', m); }
+      if (m.type === 'ready') s.__ready = true;
+      else if (m.type === 'blague') { if (!cfg.muted) fire('blague', m); }
       else if (m.type === 'presence') {
         presence = Array.isArray(m.members) ? m.members : [];
         status(`Connecté ✔ (${presence.length} en ligne)`, true);
         pushState();
       } else if (m.type === 'error') status('⚠ ' + m.message, true);
     };
-    s.onclose = () => {
-      if (s.__manual) return;
-      presence = []; pushState();
-      status('Déconnecté, nouvelle tentative…');
-      timer = setTimeout(connect, 3000);
-    };
+    s.onclose = (e) => drop(s, e.reason); // e.reason : « salon plein »…
   }
 
   /* ---------- ce que le panneau peut demander ---------- */
@@ -104,7 +129,7 @@
         ...cfg,
         name: String(c.name || '').slice(0, 24),
         avatar: typeof c.avatar === 'string' && c.avatar.startsWith('data:image/') ? c.avatar.slice(0, 30000) : '',
-        server: String(c.server || '').trim(),
+        server: cleanServer(c.server),
         room: String(c.room || '').trim(),
         muted: !!c.muted,
         showPresence: !!c.showPresence

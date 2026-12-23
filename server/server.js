@@ -10,8 +10,12 @@ const rooms = new Map();                   // nom du salon -> Set de sockets
 
 const DATA_RE = /^data:(image\/(png|jpeg|gif|webp)|video\/(mp4|webm));base64,/;
 
+// new URL() lève une erreur sur une adresse bizarre (ex. « // », envoyée par des robots) : null à la place
+const parseUrl = (u) => { try { return new URL(u, 'http://x'); } catch { return null; } };
+
 const server = http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://x');
+  const u = parseUrl(req.url);
+  if (!u) { res.writeHead(400); return res.end('adresse invalide'); }
   if (u.pathname.startsWith('/embed/')) {
     const html = embedPage(u.pathname, u.searchParams);
     if (!html) { res.writeHead(404); return res.end('introuvable'); }
@@ -42,9 +46,18 @@ function sendPresence(room) {
 }
 const log = (room, msg) => console.log(`[${room}] ${msg}`);
 const err = (ws, message) => ws.send(JSON.stringify({ type: 'error', message }));
+// diffuse la blague et confirme à l'expéditeur combien de personnes la reçoivent
+function deliver(ws, room, msg) {
+  broadcast(room, msg);
+  ws.send(JSON.stringify({ type: 'sent', count: (rooms.get(room) || new Set()).size }));
+}
 
 wss.on('connection', (ws, req) => {
-  const params = new URL(req.url, 'http://x').searchParams;
+  // sans ce gestionnaire, un message trop gros ou mal formé arrêtait tout le serveur (ws ferme la connexion lui-même)
+  ws.on('error', (e) => console.log(`x connexion en erreur : ${e.message}`));
+  const u = parseUrl(req.url);
+  if (!u) return ws.close(1008, 'adresse invalide');
+  const params = u.searchParams;
   const room = (params.get('room') || '').trim().slice(0, 40);
   if (!room) return ws.close(1008, 'salon manquant');
   // connexion « silent » : sert seulement à envoyer (panneau de l'appli), pas comptée dans les connectés
@@ -70,11 +83,16 @@ wss.on('connection', (ws, req) => {
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', async (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== 'object') return;
 
     if (m.type === 'hello') {
       ws.profile = { name: String(m.name || 'anonyme').slice(0, 24), avatar: validAvatar(m.avatar) ? m.avatar : '' };
+      // prévient l'appli que ce serveur répond aux « ping » et confirme les envois (« sent »)
+      ws.send(JSON.stringify({ type: 'ready' }));
       return silent ? undefined : sendPresence(room);
     }
+
+    if (m.type === 'ping') return ws.send(JSON.stringify({ type: 'pong' }));
 
     if (m.type === 'blague') {
       // texte seul, média seul, ou les deux
@@ -91,7 +109,7 @@ wss.on('connection', (ws, req) => {
           if (social.error) return log(room, `x ${ws.profile.name} : ${social.error}`), err(ws, social.error);
           const shown = social.embed ? 'lecteur ' + social.kind : 'fichier ' + social.kind;
           log(room, `> ${ws.profile.name} envoie ${social.kind} (${shown}) « ${caption} » -> ${(rooms.get(room) || []).size || 0} personne(s)`);
-          return broadcast(room, {
+          return deliver(ws, room, {
             type: 'blague',
             from: { name: ws.profile.name, avatar: ws.profile.avatar },
             url: social.url || '',
@@ -106,7 +124,7 @@ wss.on('connection', (ws, req) => {
       const kind = !url ? 'texte' : isData ? `fichier ${url.slice(5, url.indexOf(';'))} ${(url.length * 0.75 / 1024 / 1024).toFixed(1)} Mo` : `lien ${url}`;
       log(room, `> ${ws.profile.name} envoie ${kind} « ${caption} » -> ${(rooms.get(room) || []).size || 0} personne(s)`);
 
-      broadcast(room, {
+      deliver(ws, room, {
         type: 'blague',
         from: { name: ws.profile.name, avatar: ws.profile.avatar },
         url,

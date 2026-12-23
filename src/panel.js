@@ -55,7 +55,8 @@ $('preview').onclick = () => window.livekgb.preview();
 window.livekgb.getDisplays().then(fillDisplays).then(() => window.livekgb.getConfig()).then(fill);
 window.livekgb.on('displays', fillDisplays);
 window.livekgb.on('status', setStatus);
-window.livekgb.on('config', fill);
+// muet changé par raccourci ou par le menu : ne pas écraser ce qui est en train d'être tapé
+window.livekgb.on('config', (c) => { $('muted').checked = c.muted; });
 
 /* ----- photo de profil : recadrée en carré 80x80 puis stockée en JPEG ----- */
 $('pickAvatar').onclick = () => $('avatarFile').click();
@@ -73,26 +74,34 @@ $('avatarFile').onchange = async (e) => {
   e.target.value = '';
 };
 
-function saveAll() {
-  return window.livekgb.saveConfig({
+async function saveAll() {
+  const c = await window.livekgb.saveConfig({
     name: $('name').value, avatar, server: $('server').value, room: $('room').value,
     muted: $('muted').checked, showPresence: $('showPresence').checked
   });
+  if (c && c.server) $('server').value = c.server; // adresse corrigée si besoin (https:// -> wss://)
 }
 $('save').onclick = saveAll;
 
 /* ----- fichier à envoyer ----- */
 $('pickFile').onclick = () => $('mediaFile').click();
-$('mediaFile').onchange = (e) => {
-  const f = e.target.files[0];
+$('mediaFile').onchange = (e) => attach(e.target.files[0]);
+// Ctrl/Cmd+V : coller une image (capture d'écran, image copiée…) la joint directement
+document.addEventListener('paste', (e) => {
+  const f = [...((e.clipboardData && e.clipboardData.files) || [])][0];
+  if (!f) return; // du texte : collage normal
+  e.preventDefault();
+  attach(f);
+});
+function attach(f) {
   if (!f) return;
-  if (!ALLOWED.includes(f.type)) { setStatus({ text: '⚠ Format non supporté' }); e.target.value = ''; return; }
-  if (f.size > MAX_FILE) { setStatus({ text: '⚠ Fichier trop lourd (6 Mo max)' }); e.target.value = ''; return; }
+  if (!ALLOWED.includes(f.type)) { setStatus({ text: '⚠ Format non supporté' }); $('mediaFile').value = ''; return; }
+  if (f.size > MAX_FILE) { setStatus({ text: '⚠ Fichier trop lourd (6 Mo max)' }); $('mediaFile').value = ''; return; }
   attached = f;
   $('fileName').textContent = f.name;
   $('clearFile').style.display = '';
   $('url').value = '';
-};
+}
 $('clearFile').onclick = () => {
   attached = null; $('mediaFile').value = '';
   $('fileName').textContent = 'aucun fichier (6 Mo max)';
@@ -106,18 +115,29 @@ const readDataUrl = (f) => new Promise((res, rej) => {
 });
 
 $('send').onclick = async () => {
+  if ($('send').disabled) return;
+  $('send').disabled = true; // un seul envoi à la fois
+  try { await sendNow(); } finally { $('send').disabled = false; }
+};
+for (const id of ['url', 'caption', 'duration']) {
+  $(id).onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) $('send').click(); };
+}
+async function sendNow() {
   let url = $('url').value.trim();
   try {
     if (attached) { setStatus({ text: 'Envoi du fichier…', ok: true }); url = await readDataUrl(attached); }
   } catch { return setStatus({ text: '⚠ Lecture du fichier impossible' }); }
   if (!url && !$('caption').value.trim()) return setStatus({ text: 'Mets un texte, un lien ou un fichier 🙂' });
 
+  const file = attached;
+  if (!file) setStatus({ text: 'Envoi…', ok: true });
   const r = await window.livekgb.send({
     url, caption: $('caption').value, duration: Number(String($('duration').value).replace(',', '.')) || 6
   });
-  if (!r.ok) setStatus({ text: '⚠ ' + r.error });
-  else if (attached) $('clearFile').click();
-};
+  if (!r.ok) return setStatus({ text: '⚠ ' + r.error });
+  setStatus({ text: r.count === undefined ? 'Envoyé ✔' : `Envoyé ✔ (${r.count} en ligne)`, ok: true });
+  if (file && attached === file) $('clearFile').click();
+}
 $('panic').onclick = () => window.livekgb.panic();
 
 /* ----- mises à jour (depuis les Releases GitHub, vérifiées par signature) ----- */

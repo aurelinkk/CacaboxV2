@@ -3,6 +3,8 @@ const presenceEl = document.getElementById('presence');
 const queue = [];
 let busy = false;
 let timer = null;
+let current = null; // la blague affichée : { card, started, duration, closing }
+const LOAD_TIMEOUT = 15000; // un média qui n'arrive pas ne bloque pas la file
 
 const isVideo = (u) => /^data:video\//i.test(u) || /\.(mp4|webm)(\?|#|$)/i.test(u);
 
@@ -61,7 +63,7 @@ window.livekgb.on('config', (c) => {
 window.livekgb.on('blague', (m) => { queue.push(m); next(); });
 window.livekgb.on('clear', () => {
   queue.length = 0; clearTimeout(timer);
-  stage.innerHTML = ''; embedFrame = null; busy = false;
+  stage.innerHTML = ''; embedFrame = null; current = null; busy = false;
 });
 
 function next() {
@@ -73,7 +75,8 @@ function next() {
 function show(m) {
   stage.innerHTML = ''; embedFrame = null;
   const card = document.createElement('div');
-  card.className = 'card';
+  card.className = 'card loading';
+  const job = current = { card, duration: m.duration || 6, started: false, closing: false };
   // flash (moins d'une demi-seconde) : pas d'animation, sinon on ne verrait rien
   if ((m.duration || 6) < 0.5) card.classList.add('flash');
 
@@ -86,8 +89,8 @@ function show(m) {
   from.appendChild(nm);
   card.appendChild(from);
 
-  if (m.embed && m.embed.src) showEmbed(card, m.embed);
-  else if (m.url) showMedia(card, m);
+  if (m.embed && m.embed.src) showEmbed(job, m.embed);
+  else if (m.url) showMedia(job, m);
 
   if (m.caption) {
     const cap = document.createElement('div');
@@ -96,8 +99,22 @@ function show(m) {
     card.appendChild(cap);
   }
   stage.appendChild(card);
-  requestAnimationFrame(() => card.classList.add('in'));
-  timer = setTimeout(hide, (m.duration || 6) * 1000);
+  // le chrono ne part que quand le média est prêt : sinon une connexion lente mangeait la durée
+  if (m.url || (m.embed && m.embed.src)) timer = setTimeout(() => hide(job), LOAD_TIMEOUT);
+  else start(job);
+}
+
+function reveal(job) {
+  if (job !== current || job.closing) return;
+  job.card.classList.remove('loading');
+  requestAnimationFrame(() => job.card.classList.add('in'));
+}
+function start(job) {
+  if (job !== current || job.started || job.closing) return;
+  job.started = true;
+  reveal(job);
+  clearTimeout(timer);
+  timer = setTimeout(() => hide(job), job.duration * 1000);
 }
 
 // taille du mème selon l'écran (HD, Retina, 4K…) et la taille choisie dans le panneau
@@ -111,7 +128,7 @@ function fitBox(ratio) {
 
 // YouTube / TikTok / Instagram / X : lecteur officiel, via une page du serveur
 let embedFrame = null;
-function showEmbed(card, embed) {
+function showEmbed(job, embed) {
   const f = document.createElement('iframe');
   f.className = 'media embed';
   f.src = embed.src;
@@ -123,27 +140,39 @@ function showEmbed(card, embed) {
   const k = ratio < 1 ? Math.min(1.35, (innerHeight * 0.8) / h) : 1;
   f.style.width = Math.round(w * k) + 'px';
   f.style.height = Math.round(h * k) + 'px';
+  // le lecteur prévient quand la lecture démarre ; s'il ne dit rien (Instagram, X, vieux serveur…),
+  // on lance le chrono peu après le chargement de la page
+  f.onload = () => { reveal(job); setTimeout(() => start(job), /\/embed\/(youtube|tiktok)/.test(embed.src) ? 3000 : 0); };
   embedFrame = f;
-  card.appendChild(f);
+  job.card.appendChild(f);
 }
 // la page du lecteur prévient quand la vidéo est finie (ou en erreur) : on libère l'écran
 window.addEventListener('message', (e) => {
   if (!embedFrame || e.source !== embedFrame.contentWindow) return;
   const what = e.data && e.data.livekgb;
-  if (what === 'ended' || what === 'error') hide();
+  if (what === 'playing') start(current);
+  if (what === 'ended' || what === 'error') hide(current);
 });
 
-function showMedia(card, m) {
+function showMedia(job, m) {
   let media;
   if (isVideo(m.url)) {
     media = document.createElement('video');
     media.autoplay = true; media.playsInline = true; media.volume = 0.6;
-    media.onended = hide;
+    media.onended = () => hide(job);
+    media.onplaying = () => start(job);
   } else {
     media = document.createElement('img');
   }
   media.className = 'media';
-  media.onerror = hide;
+  // média introuvable : on garde au moins le texte s'il y en a un
+  media.onerror = () => {
+    if (!m.caption) return hide(job);
+    media.remove();
+    const cap = job.card.querySelector('.caption');
+    if (cap) cap.classList.add('solo');
+    start(job);
+  };
   // agrandit ou réduit le mème pour qu'il ait la même place sur tous les écrans (HD, Retina, 4K…)
   const fit = () => {
     const nw = media.naturalWidth || media.videoWidth, nh = media.naturalHeight || media.videoHeight;
@@ -152,17 +181,22 @@ function showMedia(card, m) {
     media.style.width = w + 'px';
     media.style.height = h + 'px';
   };
+  if (!isVideo(m.url)) media.addEventListener('load', () => start(job));
   media.addEventListener(isVideo(m.url) ? 'loadedmetadata' : 'load', fit);
   media.src = m.url;
   // si le navigateur bloque la lecture avec le son, on relance en muet plutôt que de ne rien montrer
-  if (media.play) media.play().catch(() => { media.muted = true; media.play().catch(() => {}); });
-  card.appendChild(media);
+  if (media.play) media.play().catch(() => { media.muted = true; media.play().catch(() => start(job)); });
+  job.card.appendChild(media);
 }
 
-function hide() {
+function hide(job) {
+  // une seule fermeture par blague : « fin de la vidéo » et « fin du chrono » peuvent arriver ensemble
+  if (!job || job !== current || job.closing) return;
+  job.closing = true;
   clearTimeout(timer);
-  const card = stage.firstChild;
-  if (!card) { busy = false; next(); return; }
-  card.classList.remove('in');
-  setTimeout(() => { stage.innerHTML = ''; embedFrame = null; busy = false; next(); }, card.classList.contains('flash') ? 0 : 300);
+  job.card.classList.remove('in');
+  setTimeout(() => {
+    if (job !== current) return; // l'écran a été vidé entre-temps
+    stage.innerHTML = ''; embedFrame = null; current = null; busy = false; next();
+  }, job.card.classList.contains('flash') ? 0 : 300);
 }

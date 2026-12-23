@@ -14,6 +14,7 @@
   label.chk { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; color: #ddd; }
   input[type=text], input[type=number] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #33343c; background: #26262c; color: #fff; }
   button { margin-top: 10px; padding: 9px 14px; border: 0; border-radius: 8px; background: #8b5a2b; color: #fff; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
   button.alt { background: #33343c; }
   #status { margin-top: 6px; font-size: 13px; color: #e6b34a; }
   #status.ok { color: #6ccf7a; }
@@ -106,6 +107,7 @@
     <div><label>Durée (s)</label><input id="duration" type="number" min="0.1" max="30" step="0.1" value="6"></div>
     <button id="send">Envoyer 🚀</button>
   </div>
+  <small>Entrée = envoyer · Ctrl/Cmd+V = coller une image</small>
   <small>Raccourcis : Ctrl/Cmd+Alt+Shift+X = stop · +M = muet · +K = ce panneau</small>
   <button class="alt" id="panic">Stop (vider l'écran)</button>
 

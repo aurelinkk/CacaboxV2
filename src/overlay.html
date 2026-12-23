@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
+<!-- certains sites (dont les vidéos X) refusent un fichier demandé depuis un autre site -->
+<meta name="referrer" content="no-referrer">
 <style>
   /* Tout est en unités relatives à l'écran (vw / vh / vmin) : ça s'adapte à n'importe quelle
      taille et résolution. --s = taille choisie dans le panneau (Petit / Moyen / Grand / Très grand). */
@@ -20,6 +22,7 @@
     transition: opacity .25s ease, transform .25s cubic-bezier(.2,1.4,.4,1);
   }
   .card.in { opacity: 1; transform: scale(1); }
+  .card.loading { visibility: hidden; }
   .card.flash { transition: none; }
   .card img.media, .card video.media {
     display: block; max-width: 100%;

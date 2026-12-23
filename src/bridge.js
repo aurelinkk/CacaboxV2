@@ -15,6 +15,8 @@
   /* ---------- panneau ---------- */
   const KEY = 'livekgb-config';
   const MAX_UPLOAD = 6 * 1024 * 1024;
+  // identifiants uniques même si le panneau est rechargé (F5) : le cœur ignore ceux déjà vus
+  const session = Math.random().toString(36).slice(2);
   let n = 0;
   const pending = new Map();
   const ready = Promise.all([
@@ -28,7 +30,7 @@
   const call = async (method, ...args) => {
     await ready;
     return new Promise((resolve) => {
-      const id = ++n;
+      const id = `${session}-${++n}`;
       const emit = () => T.event.emitTo('overlay', 'rpc', { id, method, args }).catch(() => {});
       pending.set(id, { resolve, retry: setInterval(emit, 1000) });
       emit();
@@ -54,10 +56,16 @@
       };
       s.onerror = () => { clearTimeout(t); resolve(null); };
       s.onmessage = (e) => {
-        try { const m = JSON.parse(e.data); if (m.type === 'error') fire('status', { text: '⚠ ' + m.message, ok: true }); } catch {}
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        if (m.type === 'ready') s.__ready = true;
+        if (m.type === 'sent') answer({ ok: true, count: m.count });
+        if (m.type === 'error') answer({ ok: false, error: m.message });
       };
+      s.onclose = () => { if (s === sender) answer({ ok: false, error: 'Connexion perdue, réessaie' }); };
     });
   }
+  // réponse du serveur à l'envoi en cours : « sent » ou « error »
+  let answer = () => {};
   async function send(m) {
     const c = cfg();
     if (!c.server || !c.room) return { ok: false, error: 'Renseigne serveur + salon' };
@@ -65,13 +73,20 @@
     const s = await getSender(c);
     if (!s) return { ok: false, error: 'Serveur injoignable' };
     s.send(JSON.stringify({ type: 'blague', url: m.url, caption: m.caption, duration: m.duration }));
-    return { ok: true };
+    return new Promise((resolve) => {
+      const t = setTimeout(() => {
+        if (!s.__ready) return answer({ ok: true }); // ancien serveur : il ne confirme pas les envois
+        answer({ ok: false, error: 'Pas de réponse du serveur, réessaie' });
+        sender = null; try { s.close(); } catch {} // connexion morte (mise en veille…) : on en refera une
+      }, String(m.url).startsWith('data:') ? 90000 : 20000); // un fichier de 6 Mo peut être long à envoyer
+      answer = (r) => { clearTimeout(t); answer = () => {}; resolve(r); };
+    });
   }
 
   window.livekgb = {
     on,
     getConfig: () => call('getConfig'),
-    saveConfig: (c) => { try { if (sender) sender.close(); } catch {} sender = null; return call('saveConfig', c); },
+    saveConfig: (c) => { try { if (sender) sender.close(); } catch {} return call('saveConfig', c); },
     send,
     panic: () => call('panic'),
     getDisplays: () => call('getDisplays'),

@@ -96,6 +96,13 @@ async function resolveSocial(raw) {
     return { kind: 'x', embed: { path: `/embed/x?id=${id}`, ratio: 4 / 5 } };
   }
 
+  /* ----- Giphy : la page contient l'id du GIF, on en déduit l'adresse du fichier ----- */
+  if (host === 'giphy.com' && ['gifs', 'stickers', 'embed'].includes(parts[0])) {
+    const id = /([A-Za-z0-9]{8,40})$/.exec(parts[1] || '');
+    if (!id) return { kind: 'giphy', error: 'Lien Giphy non reconnu' };
+    return { kind: 'giphy', url: `https://i.giphy.com/${id[1]}.gif` };
+  }
+
   return null;
 }
 
@@ -104,7 +111,7 @@ const page = (body) => `<!doctype html><html><head><meta charset="utf-8">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe{display:block;width:100%;height:100%;border:0}</style>
 </head><body>${body}</body></html>`;
-// prévient l'appli quand la vidéo est finie (pour libérer l'écran plus tôt)
+// prévient l'appli quand la vidéo démarre (début du chrono) et quand elle est finie (pour libérer l'écran plus tôt)
 const tell = (what) => `parent.postMessage({ livekgb: '${what}' }, '*')`;
 
 function embedPage(pathname, q) {
@@ -125,7 +132,7 @@ function onYouTubeIframeAPIReady() {
         // si la lecture avec le son est bloquée, on relance en muet
         setTimeout(function () { if (p.getPlayerState() !== 1) { p.mute(); p.playVideo(); } }, 1500);
       },
-      onStateChange: function (e) { if (e.data === 0) ${tell('ended')}; },
+      onStateChange: function (e) { if (e.data === 1) ${tell('playing')}; if (e.data === 0) ${tell('ended')}; },
       onError: function () { ${tell('error')}; }
     }
   });
@@ -144,6 +151,7 @@ window.addEventListener('message', function (e) {
   var d = e.data || {};
   if (!d['x-tiktok-player']) return;
   if (d.type === 'onPlayerReady') { cmd('unMute'); cmd('play'); }
+  if (d.type === 'onStateChange' && d.value === 1) ${tell('playing')};
   if (d.type === 'onStateChange' && d.value === 0) ${tell('ended')};
 });
 </script>`);

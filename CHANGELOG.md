@@ -6,6 +6,24 @@ Toutes les versions depuis le début, la plus récente en haut.
 
 ---
 
+## v0.7.0 (23 décembre 2026)
+
+### ✨ Nouveau
+- **Confirmation d'envoi** : le panneau affiche « Envoyé ✔ (N en ligne) », ou la raison du refus.
+- **Ctrl/Cmd + V** dans le panneau pour coller une image ou une capture d'écran, et **Entrée** pour envoyer.
+- **Liens Giphy** (`giphy.com/gifs/…`) acceptés directement.
+- L'adresse du serveur est corrigée toute seule (`https://` → `wss://`).
+
+### 🐛 Corrigé
+- **Le serveur pouvait s'arrêter pour tout le monde** à cause d'une seule requête bizarre ou d'un message trop gros.
+- **Médias lents à charger** : la durée ne démarre qu'une fois l'image ou la vidéo prête, au lieu de s'écouler pendant le chargement.
+- Après une mise en veille, l'appli pouvait rester « Connectée » sans plus rien recevoir : elle s'en aperçoit et se reconnecte.
+- Une blague pouvait sauter quand une vidéo finissait pile en même temps que sa durée, ou juste après un « Stop ».
+- Si l'image est introuvable, le texte s'affiche quand même.
+- Le raccourci muet n'efface plus ce que tu es en train de taper dans le panneau, et recharger le panneau ne le bloque plus.
+
+---
+
 ## v0.6.2 (26 novembre 2026)
 
 ### 🐛 Corrigé
